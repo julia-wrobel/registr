@@ -2,7 +2,7 @@
 % Please edit documentation in R/register_fosr.R
 \name{register_fosr}
 \alias{register_fosr}
-\title{Covariate-Adjusted Registration Using VL-FoSR}
+\title{Covariate-Adjusted Registration Using Function-on-Scalar Regression}
 \usage{
 register_fosr(
   Y,
@@ -21,65 +21,112 @@ register_fosr(
   fosr_linear_cols = NULL,
   verbose = 0,
   cores = 1L,
+  fpca_type = "variationalEM",
   ...
 )
 }
 \arguments{
-\item{Y}{Long-format data containing \code{id}, \code{index},
-\code{value}, and subject-level covariates.}
+\item{Y}{Long-format data frame with `id`, `index`, `value`, and subject-level
+covariates. The response `value` must be numeric (0/1 for binomial), and
+covariates must be numeric, finite, and constant within each subject.
+Categorical covariates must be encoded as numeric dummy variables.}
 
-\item{Kt}{Number of cubic time B-spline basis functions for initial templates.}
+\item{Kt}{Time B-spline dimension for alternating model and initial template.}
 
-\item{Kh}{Number of B-spline basis functions for inverse warping (at least 4).}
+\item{Kh}{Inverse warping B-spline dimension.}
 
-\item{family}{Distribution family; only \code{"binomial"} is supported.}
+\item{family}{Either `"binomial"` or `"gaussian"`.}
 
-\item{max_iterations}{Maximum number of alternating registration iterations.}
+\item{max_iterations}{Maximum alternating iterations.}
 
-\item{npc}{Number of functional principal components.}
+\item{npc}{Number of functional random-effect components.}
 
-\item{x_cols}{Names of subject-level covariates for initial templates.}
+\item{x_cols}{Character vector of covariate names matching the predictors
+in `fosr_formula`.}
 
-\item{fosr_formula}{Fixed-effect formula used in VL-FoSR.}
+\item{fosr_formula}{Formula with `value` as the response, e.g.,
+`value ~ X1` or `value ~ X1 + X2`. Only simple covariate terms are
+supported; an intercept is included automatically.}
 
-\item{Kt_final}{Number of time B-spline basis functions for the final fit.}
+\item{Kt_final}{Time B-spline dimension for the final FoSR refit.}
 
-\item{method_registration}{Registration method, \code{"MM"} or \code{"CO"}.}
+\item{method_registration}{Either `"MM"` or `"CO"`.}
 
-\item{fosr_covariate_model}{Covariate model, one of \code{"linear"},
-\code{"additive"}, or \code{"mixed"}.}
+\item{fosr_covariate_model}{One of `"linear"`, `"additive"`, or `"mixed"`.
+In mixed mode, specify both `fosr_linear_cols` and `fosr_additive_cols`.}
 
-\item{fosr_M_spline_x}{Number of B-spline basis functions for additive
-covariate effects.}
+\item{fosr_M_spline_x}{Number of B-spline basis functions for each additive
+covariate; a single integer or one value per additive covariate.}
 
-\item{fosr_additive_cols}{Names of additive covariates.}
+\item{fosr_additive_cols}{Names of continuous numeric covariates modeled
+additively, each requiring at least four distinct values.}
 
-\item{fosr_linear_cols}{Names of linear covariates.}
+\item{fosr_linear_cols}{Names of covariates modeled linearly, including
+numeric dummy variables for categorical covariates. In mixed mode,
+linear and additive covariates must be disjoint and cover all `x_cols`.}
 
 \item{verbose}{Verbosity level.}
 
-\item{cores}{Number of C++ threads for VL-FoSR or workers for CO;
-MM registration remains serial.}
+\item{cores}{Number of CPU cores for supported parallel computations.}
 
-\item{...}{Additional arguments passed to the registration optimizer.}
+\item{fpca_type}{FoSR estimation type, currently `"variationalEM"`.}
+
+\item{...}{Additional arguments forwarded to the registration optimizer.}
 }
 \value{
-An object of class \code{registration} containing:
-\item{fpca_obj}{Final VL-FoSR fit.}
-\item{Y}{Input data with original \code{tstar} and estimated \code{t_hat}.}
-\item{time_warps}{Registered time vectors from each iteration.}
-\item{loss, delta}{Registration losses and alternating convergence values.}
-\item{nu}{Interior inverse warping spline coefficients by subject.}
-\item{family, method_registration}{Model family and registration method.}
-The object also retains the covariate-model configuration.
+A `registration` object with `fpca_obj`, `Y`, `time_warps`, `nu`,
+  `loss`, `family`, `method_registration`, and `fpca_type = "variationalEM"`.
 }
 \description{
-Alternates VL-FoSR fits with majorization-minimization (MM) or
-constrained optimization (CO) to estimate subject-specific inverse
-warping functions for binomial functional data.
+Performs covariate-adjusted registration by alternating FoSR estimation
+with MM-type quadratic updates (MM) or constrained optimization (CO)
+of inverse warping functions. Supports binomial responses via variational
+logistic FoSR and Gaussian responses via Gaussian EM.
+}
+\examples{
+### Binomial response: linear covariate
+Y <- simulate_covariate_unregistered_curves(I = 20, D = 100, seed = 2026)
+reg_linear <- register_fosr(
+  Y = Y, Kt = 8, Kh = 4, npc = 2, max_iterations = 3,
+  family = "binomial", x_cols = "X1", fosr_formula = value ~ X1,
+  fosr_covariate_model = "linear", method_registration = "MM"
+)
+
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  ggplot2::ggplot(reg_linear$Y,
+                  ggplot2::aes(x = tstar, y = t_hat, group = id)) +
+    ggplot2::geom_line(alpha = 0.2) +
+    ggplot2::ggtitle("Estimated warping functions")
+}
+
+\donttest{
+### Binomial response: additive covariate
+Y_add <- simulate_covariate_unregistered_curves(
+  I = 20, D = 100, covariate_type = "continuous", seed = 2026
+)
+reg_add <- register_fosr(
+  Y = Y_add, Kt = 8, Kh = 4, npc = 2, max_iterations = 3,
+  family = "binomial", x_cols = "X1", fosr_formula = value ~ X1,
+  fosr_covariate_model = "additive", fosr_M_spline_x = 5,
+  method_registration = "MM"
+)
+
+### Binomial response: mixed linear and additive covariates
+Y_mix <- simulate_covariate_unregistered_curves(I = 20, D = 100, seed = 2026)
+set.seed(2027)
+X2 <- runif(length(unique(Y_mix$id)), -2, 2)
+Y_mix$X2 <- X2[match(Y_mix$id, unique(Y_mix$id))]
+# X1 has a true linear effect; X2 is added to illustrate mixed-model syntax.
+reg_mix <- register_fosr(
+  Y = Y_mix, Kt = 8, Kh = 4, npc = 2, max_iterations = 3,
+  family = "binomial", x_cols = c("X1", "X2"),
+  fosr_formula = value ~ X1 + X2,
+  fosr_covariate_model = "mixed",
+  fosr_linear_cols = "X1", fosr_additive_cols = "X2",
+  fosr_M_spline_x = 5, method_registration = "MM"
+)
+}
 }
 \author{
-Linlin Wu \email{linlin.wu@emory.edu},
-Jeff Goldsmith \email{ajg2202@cumc.columbia.edu},
-Julia Wrobel \email{julia.wrobel@emory.edu}
+Linlin Wu, Jeff Goldsmith, Julia Wrobel
 }

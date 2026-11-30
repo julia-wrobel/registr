@@ -8,7 +8,8 @@ Authors@R: c(
     person("Alexander", "Bauer", role = "aut", email = "alexander.bauer@stat.uni-muenchen.de"),
     person("Erin", "McDonnell", role = "aut", email = "eim2117@cumc.columbia.edu"),
     person("Fabian", "Scheipl", role = "ctb", email = "fabian.scheipl@lmu.de"),
-    person("Jeff", "Goldsmith", role = "aut", email = "jeff.goldsmith@columbia.edu")
+    person("Jeff", "Goldsmith", role = "aut", email = "jeff.goldsmith@columbia.edu"),
+    person("Linlin", "Wu", role = "aut", email = "linlin.wu@emory.edu")
     )
 Description: A method for performing joint registration and functional principal
     component analysis for curves (functional data) that are generated from exponential family distributions. This 

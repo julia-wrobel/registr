@@ -1,6 +1,6 @@
 #' Construct Initial Covariate-Adjusted Templates
 #'
-#' Uses a binomial ridge fit to construct subject-specific fixed-effect
+#' Uses a family-specific ridge fit to construct subject-specific fixed-effect
 #' time-spline templates for MM or CO registration.
 #'
 #' @inheritParams registr_MM
@@ -13,8 +13,9 @@ build_initial_template_by_covariates <- function(
     Y_raw, Kt, x_cols = NULL,
     covariate_model = c("linear", "additive", "mixed"),
     M_spline_x = 5, additive_cols = NULL,
-    linear_cols = NULL, lambda_init = 0
+    linear_cols = NULL, lambda_init = 0, family = "binomial"
 ) {
+  family <- match.arg(family, c("binomial", "gaussian"))
   covariate_model <- match.arg(covariate_model)
   x_cols <- unique(as.character(x_cols))
   id_vec <- as.character(Y_raw$id)
@@ -45,7 +46,7 @@ build_initial_template_by_covariates <- function(
     additive_cols = additive_cols,
     linear_cols = linear_cols
   )
-  fixed_features <- features$fixed_features_by_id
+  fixed_features <- features$fixed_features
   p_fixed <- ncol(fixed_features)
 
   if (p_fixed > 0) {
@@ -60,7 +61,7 @@ build_initial_template_by_covariates <- function(
 
   fit <- glmnet::glmnet(
     x = Matrix::drop0(design_sp), y = Y_raw$value,
-    family = "binomial", alpha = 0, lambda = lambda_init,
+    family = family, alpha = 0, lambda = lambda_init,
     standardize = FALSE, intercept = FALSE,
     thresh = 1e-6, maxit = 500
   )
@@ -84,10 +85,10 @@ build_initial_template_by_covariates <- function(
   )
 }
 
-#' Register Binomial Curves by Majorization-Minimization
+#' Register Binomial or Gaussian Curves by Quadratic Updates
 #'
 #' Estimates monotone subject-specific inverse warping functions using a
-#' quadratic majorization step and backtracking line search. Registration
+#' MM-type quadratic update and backtracking line search. Registration
 #' is serial and accepts warm-start coefficients.
 #'
 #' @param obj Optional VL-FoSR object with \code{Y}, \code{knots}, and
@@ -96,7 +97,7 @@ build_initial_template_by_covariates <- function(
 #' and selected covariates; required if \code{obj} is \code{NULL}.
 #' @param Kt Number of cubic time B-spline basis functions for initial templates.
 #' @param Kh Number of B-spline basis functions for inverse warping (at least 4).
-#' @param family Distribution family; only \code{"binomial"} is supported.
+#' @param family Distribution family: \code{"binomial"} or \code{"gaussian"}.
 #' @param nu Optional \eqn{(Kh-2) \times I} matrix of starting interior
 #' warping coefficients.
 #' @param row_obj Optional subject row locations returned by
@@ -107,10 +108,10 @@ build_initial_template_by_covariates <- function(
 #' @param mm_tol Relative coefficient-change tolerance.
 #' @param mm_ridge Positive ridge term in the quadratic subproblem.
 #' @param mm_max_backtrack Maximum number of backtracking steps.
-#' @param mm_armijo_eps Required decrease in Bernoulli loss to accept a step.
+#' @param mm_armijo_eps Required decrease in the family-specific loss to accept a step.
 #' @param mm_shrink Multiplicative backtracking step-size factor.
 #' @return A list containing \code{Y} with \code{index} replaced by
-#' registered time, \code{loss} (sum of subject Bernoulli losses),
+#' registered time, \code{loss} (sum of subject family-specific losses),
 #' and \code{nu} (matrix of interior warping coefficients).
 #' @author Linlin Wu \email{linlin.wu@@emory.edu},
 #' Jeff Goldsmith \email{ajg2202@@cumc.columbia.edu},
@@ -124,7 +125,7 @@ registr_MM <- function(
     mm_max_iter = 50, mm_tol = 1e-6, mm_ridge = 1e-4,
     mm_max_backtrack = 8, mm_armijo_eps = 1e-6, mm_shrink = 0.5
 ) {
-  if (family != "binomial") stop("Only the binomial family is implemented.")
+  family <- match.arg(family, c("binomial", "gaussian"))
   if (Kh < 4) stop("Kh must be at least 4.")
   covariate_model <- match.arg(covariate_model)
 
@@ -148,7 +149,8 @@ registr_MM <- function(
       Y_raw = Y, Kt = Kt, x_cols = x_cols,
       covariate_model = covariate_model,
       M_spline_x = M_spline_x,
-      additive_cols = additive_cols, linear_cols = linear_cols
+      additive_cols = additive_cols, linear_cols = linear_cols,
+      family = family
     )
     global_knots <- template$knots
     subject_template_coefs <- template$subject_coefs
@@ -207,8 +209,15 @@ registr_MM <- function(
     rebuild_t <- function(coefs) drop(base_t + Theta_inner %*% coefs)
 
     mean_coefs_i <- as.numeric(subject_template_coefs[, as.character(rows$id[i])])
+    # Gaussian and Bernoulli use the same spline geometry and constraints,
+    # but different exponential-family negative log-likelihoods.
     loss_fn <- function(coefs) {
-      loss_h_binomial_nonparametric_cpp(
+      loss_cpp <- if (family == "binomial") {
+        loss_h_binomial_nonparametric_cpp
+      } else {
+        loss_h_gaussian_nonparametric_cpp
+      }
+      loss_cpp(
         Y = Yi, Theta_h = Theta_full,
         mean_coefs = mean_coefs_i,
         template_knots_full = template_knots_full,
@@ -229,21 +238,24 @@ registr_MM <- function(
       )
 
       w <- as.numeric(q$w)
-      H <- 0.25 * crossprod(
+      # Bernoulli: 0.25 is the global bound on b''(eta), giving
+      # the original MM-type quadratic. Gaussian: b''(eta) = 1, hence
+      # the Gauss-Newton quadratic (with original-loss line search).
+      curvature <- if (family == "binomial") 0.25 else 1.0
+      mu <- if (family == "binomial") as.numeric(q$mu) else as.numeric(q$eta)
+      H <- curvature * crossprod(
         Theta_inner, Theta_inner * as.numeric(q$W2)
       ) + diag(mm_ridge, ncol(Theta_inner))
-      g <- as.numeric(crossprod(
-        Theta_inner, w * (as.numeric(q$mu) - Yi)
-      ))
+      kappa <- as.numeric(crossprod(Theta_inner, w * (mu - Yi)))
 
       b_shift <- as.numeric(ci - ui %*% nu_inner)
       sol <- quadprog::solve.QP(
-        Dmat = H, dvec = -g,
+        Dmat = H, dvec = -kappa,
         Amat = t(ui), bvec = b_shift
       )
       z <- as.numeric(sol$solution)
 
-      # Accept a step only if it decreases the original Bernoulli loss.
+      # Accept a step only if it decreases the original family-specific loss.
       accepted <- FALSE
       step <- 1
       if (is.finite(loss_cur)) {
@@ -283,7 +295,8 @@ registr_MM <- function(
   list(
     Y = Y,
     loss = sum(loss_subjects),
-    nu = nu_new
+    nu = nu_new,
+    family = family
   )
 }
 

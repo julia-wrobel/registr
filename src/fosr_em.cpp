@@ -19,7 +19,7 @@ inline arma::vec make_two_lambda(const arma::vec& zeta) {
 
 //' Compute subject-level response crossproducts.
 //'
-//' Calculates the time-basis crossproducts with centered binary responses.
+//' Calculates r_i = B_i^T (Y_i - 0.5), one row per subject.
 //'
 //' @param B_full Observation-level B-spline design matrix.
 //' @param Y Binary observations.
@@ -31,7 +31,7 @@ inline arma::vec make_two_lambda(const arma::vec& zeta) {
 //'   Jeff Goldsmith (\email{ajg2202@cumc.columbia.edu}),
 //'   Julia Wrobel (\email{julia.wrobel@emory.edu})
 // [[Rcpp::export]]
- arma::mat subject_BtYhalf_cpp(
+ arma::mat compute_r_mat_cpp(
      const arma::mat& B_full,
      const arma::vec& Y,
      const arma::uvec& first0,
@@ -114,10 +114,10 @@ inline arma::vec make_two_lambda(const arma::vec& zeta) {
 //' @param B_full Observation-level B-spline design matrix.
 //' @param Y Binary observations.
 //' @param zeta_in Current variational parameters.
-//' @param Q_by_id Subject-level fixed-effect design matrix.
+//' @param S Subject-level fixed-effect design matrix (I x R; row i is s_i^T).
 //' @param alpha_mat Current fixed-effect spline coefficient matrix.
 //' @param psi_coefs Current random-effect spline coefficient matrix.
-//' @param BtYhalf Precomputed subject-level response crossproducts.
+//' @param r_mat Precomputed subject-level response crossproducts.
 //' @param first0 Zero-based first row index for each subject.
 //' @param last0 Zero-based last row index for each subject.
 //' @param cores Number of threads when OpenMP is available.
@@ -131,10 +131,10 @@ inline arma::vec make_two_lambda(const arma::vec& zeta) {
      const arma::mat& B_full,
      const arma::vec& Y,
      const arma::vec& zeta_in,
-     const arma::mat& Q_by_id,
+     const arma::mat& S,
      const arma::mat& alpha_mat,
      const arma::mat& psi_coefs,
-     const arma::mat& BtYhalf,
+     const arma::mat& r_mat,
      const arma::uvec& first0,
      const arma::uvec& last0,
      const int cores = 1
@@ -143,7 +143,8 @@ inline arma::vec make_two_lambda(const arma::vec& zeta) {
    const arma::uword I   = first0.n_elem;
    const arma::uword N   = B_full.n_rows;
    const arma::uword M   = B_full.n_cols;
-   const arma::uword Q   = Q_by_id.n_cols;
+   // Fixed-effect dimension R; row i of S is s_i^T.
+   const arma::uword R   = S.n_cols;
    const arma::uword npc = psi_coefs.n_cols;
 
    if (last0.n_elem != I) {
@@ -152,27 +153,27 @@ inline arma::vec make_two_lambda(const arma::vec& zeta) {
    if (Y.n_elem != N || zeta_in.n_elem != N) {
      Rcpp::stop("B_full, Y, and zeta_in must have compatible row counts.");
    }
-   if (Q_by_id.n_rows != I) {
-     Rcpp::stop("nrow(Q_by_id) must equal the number of subjects.");
+   if (S.n_rows != I) {
+     Rcpp::stop("nrow(S) must equal the number of subjects.");
    }
-   if (alpha_mat.n_rows != M || alpha_mat.n_cols != Q) {
-     Rcpp::stop("alpha_mat must be M x ncol(Q_by_id).");
+   if (alpha_mat.n_rows != M || alpha_mat.n_cols != R) {
+     Rcpp::stop("alpha_mat must be M x ncol(S).");
    }
    if (psi_coefs.n_rows != M) {
      Rcpp::stop("nrow(psi_coefs) must equal ncol(B_full).");
    }
-   if (BtYhalf.n_rows != I || BtYhalf.n_cols != M) {
-     Rcpp::stop("BtYhalf must be I x M.");
+   if (r_mat.n_rows != I || r_mat.n_cols != M) {
+     Rcpp::stop("r_mat must be I x M.");
    }
-   if (Q < 1) {
-     Rcpp::stop("Q_by_id must contain at least the intercept column.");
+   if (R < 1) {
+     Rcpp::stop("S must contain at least the intercept column.");
    }
    if (npc < 1) {
      Rcpp::stop("npc must be at least 1.");
    }
 
    // Fixed-effect blocks precede random-effect blocks in the coefficient vector.
-   const arma::uword G = Q + npc;
+   const arma::uword G = R + npc;
    const arma::uword n_param = M * G;
    arma::mat scores_out(I, npc, arma::fill::zeros);
    arma::vec zeta_out = zeta_in;
@@ -198,8 +199,8 @@ inline arma::vec make_two_lambda(const arma::vec& zeta) {
     arma::vec Y_i = Y.subvec(a, b);
     arma::vec z_old = zeta_in.subvec(a, b);
     clamp_min_inplace(z_old, 1e-3);
-    arma::vec q_i = Q_by_id.row(i).t();
-    arma::vec fixed_coef_i = alpha_mat * q_i;
+    arma::vec s_i = S.row(i).t();
+    arma::vec fixed_coef_i = alpha_mat * s_i;
     arma::vec a_i = B_i * fixed_coef_i;
     arma::vec two_lambda_old = make_two_lambda(z_old);
     arma::vec Y_centered = Y_i - 0.5;
@@ -253,25 +254,25 @@ inline arma::vec make_two_lambda(const arma::vec& zeta) {
     arma::vec two_lambda_new = make_two_lambda(zeta_new);
     arma::mat B_weighted = B_i;
     B_weighted.each_col() %= two_lambda_new;
-    arma::mat S_i = B_i.t() * B_weighted;
-    arma::vec r_i = BtYhalf.row(i).t();
+    arma::mat B_quad_i = B_i.t() * B_weighted;
+    arma::vec r_i = r_mat.row(i).t();
     arma::mat Exx = Ci + mi * mi.t();
-    arma::vec c_i = arma::join_cols(q_i, mi);
+    arma::vec u_bar_i = arma::join_cols(s_i, mi);
     arma::mat T_i(G, G, arma::fill::zeros);
-    T_i.submat(0, 0, Q - 1, Q - 1) = q_i * q_i.t();
-    T_i.submat(0, Q, Q - 1, G - 1) = q_i * mi.t();
-    T_i.submat(Q, 0, G - 1, Q - 1) = mi * q_i.t();
-    T_i.submat(Q, Q, G - 1, G - 1) = Exx;
+    T_i.submat(0, 0, R - 1, R - 1) = s_i * s_i.t();
+    T_i.submat(0, R, R - 1, G - 1) = s_i * mi.t();
+    T_i.submat(R, 0, G - 1, R - 1) = mi * s_i.t();
+    T_i.submat(R, R, G - 1, G - 1) = Exx;
     for (arma::uword u = 0; u < G; ++u) {
       const arma::uword us = u * M;
-      g_local.subvec(us, us + M - 1) += c_i[u] * r_i;
+      g_local.subvec(us, us + M - 1) += u_bar_i[u] * r_i;
       for (arma::uword v = 0; v < G; ++v) {
         const arma::uword vs = v * M;
         H_local.submat(
           us, vs,
           us + M - 1,
           vs + M - 1
-        ) += T_i(u, v) * S_i;
+        ) += T_i(u, v) * B_quad_i;
       }
     }
   }

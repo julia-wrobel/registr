@@ -1,0 +1,159 @@
+---
+title: "Covariate-Adjusted Registration"
+author: "Linlin Wu"
+date: "`r Sys.Date()`"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 2
+    number_sections: true
+vignette: >
+  %\VignetteIndexEntry{Covariate-Adjusted Registration}
+  %\VignetteEncoding{UTF-8}
+  %\VignetteEngine{knitr::rmarkdown}
+editor_options:
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  message = FALSE,
+  warning = FALSE,
+  fig.width = 7,
+  fig.height = 3.5
+)
+```
+
+```{r libraries}
+library(registr)
+have_ggplot2 <- requireNamespace("ggplot2", quietly = TRUE)
+```
+
+# Introduction
+
+The `register_fosr()` function performs covariate-adjusted registration of exponential-family functional data. It alternates function-on-scalar regression (FoSR) with estimation of subject-specific inverse warping functions. Registration can be performed using MM-type quadratic updates (`method_registration = "MM"`) or constrained optimization (`method_registration = "CO"`).
+
+The function supports binomial and Gaussian responses, as well as linear, additive, and mixed covariate effects. The examples below illustrate the three covariate models with simulated binomial responses. For a general introduction to the `registr` package, see the `registr` vignette.
+
+# Input data
+
+Input must be a long-format data frame with the columns `id`, `index`, and `value`, together with subject-level covariates. The `index` column contains observed time; `value` is a numeric response (0 or 1 for binomial responses). Covariates must be numeric and constant within each subject. Encode categorical covariates as numeric indicator variables before fitting.
+
+Use `x_cols` to identify the covariate columns and `fosr_formula` to specify the same covariates in a formula with `value` on the left-hand side. The argument `fosr_covariate_model` chooses between `"linear"`, `"additive"`, and `"mixed"`. In a mixed model, assign covariates using `fosr_linear_cols` and `fosr_additive_cols`.
+
+# Linear covariate model
+
+We first simulate binary functional data with a binary subject-level covariate `X1`. The returned data include the observed responses in `value`, the unregistered time in `index`, and the true registered time in `t`. The columns `latent_mean` and `latent_reg` contain latent processes used for simulation.
+
+```{r linear-data}
+Y <- simulate_covariate_unregistered_curves(I = 100, D = 100, seed = 2026)
+head(Y[, c("id", "index", "value", "X1")])
+```
+
+The linear model specifies a time-varying coefficient for `X1`.
+
+```{r linear-model}
+reg_linear <- register_fosr(
+  Y = Y, Kt = 8, Kh = 4, npc = 2, max_iterations = 3,
+  family = "binomial", x_cols = "X1", fosr_formula = value ~ X1,
+  fosr_covariate_model = "linear", method_registration = "MM"
+)
+```
+
+Estimated registered times are available as `reg_linear$Y$t_hat`. The following plot shows the estimated inverse warping functions.
+
+```{r linear-warps}
+if (have_ggplot2) {
+  ggplot2::ggplot(reg_linear$Y,
+                  ggplot2::aes(x = tstar, y = t_hat, group = id)) +
+    ggplot2::geom_line(alpha = 0.3) +
+    ggplot2::labs(x = "Observed time", y = "Registered time",
+                  title = "Estimated warping functions") +
+    ggplot2::theme_bw()
+}
+```
+
+Because this is simulated data, we can also visualize the true latent curves before and after *estimated* registration. These latent values are provided by the simulator; they are not generally observed in applications.
+
+```{r linear-curves, fig.width=7, fig.height=3}
+if (have_ggplot2) {
+  plot_data <- rbind(
+    data.frame(id = Y$id, time = Y$index,
+               probability = stats::plogis(Y$latent_mean),
+               domain = "Unregistered"),
+    data.frame(id = reg_linear$Y$id, time = reg_linear$Y$t_hat,
+               probability = stats::plogis(reg_linear$Y$latent_mean),
+               domain = "Registered (estimated)")
+  )
+  ggplot2::ggplot(plot_data,
+                  ggplot2::aes(x = time, y = probability, group = id)) +
+    ggplot2::geom_line(alpha = 0.3) +
+    ggplot2::facet_wrap(~domain, nrow = 1) +
+    ggplot2::labs(x = "Time", y = "Pr(Y = 1)") +
+    ggplot2::theme_bw()
+}
+```
+
+# Additive covariate model
+
+For a continuous covariate, `fosr_covariate_model = "additive"` represents its effect using a B-spline basis. The `fosr_M_spline_x` argument specifies its basis dimension. The simulation below has a continuous `X1` with a *linear* true effect; the example illustrates fitting through the additive model interface.
+
+```{r additive-model}
+Y_add <- simulate_covariate_unregistered_curves(
+  I = 20, D = 100, covariate_type = "continuous", seed = 2026
+)
+reg_add <- register_fosr(
+  Y = Y_add, Kt = 8, Kh = 4, npc = 2, max_iterations = 3,
+  family = "binomial", x_cols = "X1", fosr_formula = value ~ X1,
+  fosr_covariate_model = "additive", fosr_M_spline_x = 5,
+  method_registration = "MM"
+)
+```
+
+```{r additive-warps}
+if (have_ggplot2) {
+  ggplot2::ggplot(reg_add$Y,
+                  ggplot2::aes(x = tstar, y = t_hat, group = id)) +
+    ggplot2::geom_line(alpha = 0.3) +
+    ggplot2::labs(x = "Observed time", y = "Registered time",
+                  title = "Additive model: estimated warping functions") +
+    ggplot2::theme_bw()
+}
+```
+
+# Mixed covariate model
+
+A mixed model combines linear and additive covariate effects. Here, `X1` is a binary covariate modeled linearly, and we add a continuous `X2` to illustrate the additive component. The simulated response depends on `X1`; the added `X2` has no true effect in this example.
+
+```{r mixed-model}
+Y_mix <- simulate_covariate_unregistered_curves(I = 20, D = 100, seed = 2026)
+set.seed(2027)
+X2 <- runif(length(unique(Y_mix$id)), -2, 2)
+Y_mix$X2 <- X2[match(Y_mix$id, unique(Y_mix$id))]
+
+reg_mix <- register_fosr(
+  Y = Y_mix, Kt = 8, Kh = 4, npc = 2, max_iterations = 3,
+  family = "binomial", x_cols = c("X1", "X2"),
+  fosr_formula = value ~ X1 + X2,
+  fosr_covariate_model = "mixed",
+  fosr_linear_cols = "X1", fosr_additive_cols = "X2",
+  fosr_M_spline_x = 5, method_registration = "MM"
+)
+```
+
+```{r mixed-warps}
+if (have_ggplot2) {
+  ggplot2::ggplot(reg_mix$Y,
+                  ggplot2::aes(x = tstar, y = t_hat, group = id)) +
+    ggplot2::geom_line(alpha = 0.3) +
+    ggplot2::labs(x = "Observed time", y = "Registered time",
+                  title = "Mixed model: estimated warping functions") +
+    ggplot2::theme_bw()
+}
+```
+
+# Further options
+
+The `register_fosr()` function also supports Gaussian responses through `family = "gaussian"`; the simulator can generate these using `simulate_covariate_unregistered_curves(family = "gaussian", sigma2 = 0.25)`. For either supported family, `method_registration = "CO"` selects constrained optimization in place of the MM-type updates shown above. See `?register_fosr` for the full list of arguments and return values.

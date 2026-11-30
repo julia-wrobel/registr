@@ -7,7 +7,7 @@
 bfpca_cov_optimize(
   df,
   B_full,
-  Q_by_id,
+  S,
   M_spline,
   zeta_init,
   alpha_init,
@@ -25,7 +25,7 @@ bfpca_cov_optimize(
 
 \item{B_full}{Observation-level time B-spline design matrix.}
 
-\item{Q_by_id}{Subject-level fixed-effect design matrix.}
+\item{S}{Subject-level fixed-effect design matrix (I x R; row i is s_i^T).}
 
 \item{M_spline}{Number of cubic B-spline basis functions for time.}
 

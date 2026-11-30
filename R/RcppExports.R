@@ -31,7 +31,7 @@ expectedXi <- function(theta, mu, mi, psi, Ci) {
 
 #' Compute subject-level response crossproducts.
 #'
-#' Calculates the time-basis crossproducts with centered binary responses.
+#' Calculates r_i = B_i^T (Y_i - 0.5), one row per subject.
 #'
 #' @param B_full Observation-level B-spline design matrix.
 #' @param Y Binary observations.
@@ -42,8 +42,8 @@ expectedXi <- function(theta, mu, mi, psi, Ci) {
 #' @author Linlin Wu (\email{linlin.wu@emory.edu}),
 #'   Jeff Goldsmith (\email{ajg2202@cumc.columbia.edu}),
 #'   Julia Wrobel (\email{julia.wrobel@emory.edu})
-subject_BtYhalf_cpp <- function(B_full, Y, first0, last0, cores = 1L) {
-    .Call('_registr_subject_BtYhalf_cpp', PACKAGE = 'registr', B_full, Y, first0, last0, cores)
+compute_r_mat_cpp <- function(B_full, Y, first0, last0, cores = 1L) {
+    .Call('_registr_compute_r_mat_cpp', PACKAGE = 'registr', B_full, Y, first0, last0, cores)
 }
 
 #' Compute subject-specific fitted linear predictors.
@@ -68,10 +68,10 @@ fitted_values_by_subject_cpp <- function(B_full, subject_coefs, first0, last0, c
 #' @param B_full Observation-level B-spline design matrix.
 #' @param Y Binary observations.
 #' @param zeta_in Current variational parameters.
-#' @param Q_by_id Subject-level fixed-effect design matrix.
+#' @param S Subject-level fixed-effect design matrix (I x R; row i is s_i^T).
 #' @param alpha_mat Current fixed-effect spline coefficient matrix.
 #' @param psi_coefs Current random-effect spline coefficient matrix.
-#' @param BtYhalf Precomputed subject-level response crossproducts.
+#' @param r_mat Precomputed subject-level response crossproducts.
 #' @param first0 Zero-based first row index for each subject.
 #' @param last0 Zero-based last row index for each subject.
 #' @param cores Number of threads when OpenMP is available.
@@ -80,8 +80,8 @@ fitted_values_by_subject_cpp <- function(B_full, subject_coefs, first0, last0, c
 #' @author Linlin Wu (\email{linlin.wu@emory.edu}),
 #' Jeff Goldsmith (\email{ajg2202@cumc.columbia.edu}),
 #' Julia Wrobel (\email{julia.wrobel@emory.edu})
-em_iteration_structured_cpp <- function(B_full, Y, zeta_in, Q_by_id, alpha_mat, psi_coefs, BtYhalf, first0, last0, cores = 1L) {
-    .Call('_registr_em_iteration_structured_cpp', PACKAGE = 'registr', B_full, Y, zeta_in, Q_by_id, alpha_mat, psi_coefs, BtYhalf, first0, last0, cores)
+em_iteration_structured_cpp <- function(B_full, Y, zeta_in, S, alpha_mat, psi_coefs, r_mat, first0, last0, cores = 1L) {
+    .Call('_registr_em_iteration_structured_cpp', PACKAGE = 'registr', B_full, Y, zeta_in, S, alpha_mat, psi_coefs, r_mat, first0, last0, cores)
 }
 
 #' Calculate Bernoulli loss for a candidate inverse warping function.
@@ -106,6 +106,25 @@ em_iteration_structured_cpp <- function(B_full, Y, zeta_in, Q_by_id, alpha_mat, 
 #' Julia Wrobel (\email{julia.wrobel@emory.edu})
 loss_h_binomial_nonparametric_cpp <- function(Y, Theta_h, mean_coefs, template_knots_full, beta_inner, t_min_curve, t_max_curve, inc_mode = 0L, lambda_inc = 0.0) {
     .Call('_registr_loss_h_binomial_nonparametric_cpp', PACKAGE = 'registr', Y, Theta_h, mean_coefs, template_knots_full, beta_inner, t_min_curve, t_max_curve, inc_mode, lambda_inc)
+}
+
+#' Compute Gaussian negative log-likelihood for one inverse warping function.
+#'
+#' Returns half the squared-error sum, omitting a constant Gaussian variance
+#' multiplier. The optional endpoint penalty mirrors the Bernoulli loss.
+#'
+#' @param Y Numeric observations for one subject.
+#' @param Theta_h Warping B-spline design matrix.
+#' @param mean_coefs Subject-specific mean spline coefficients.
+#' @param template_knots_full Complete template B-spline knot vector.
+#' @param beta_inner Free warping coefficients.
+#' @param t_min_curve,t_max_curve Observed domain endpoints.
+#' @param inc_mode Endpoint mode: 0 both fixed, 1 leading free,
+#'   2 trailing free, 3 both free.
+#' @param lambda_inc Optional endpoint penalty weight.
+#' @return Gaussian half-sum-of-squares and optional penalty.
+loss_h_gaussian_nonparametric_cpp <- function(Y, Theta_h, mean_coefs, template_knots_full, beta_inner, t_min_curve, t_max_curve, inc_mode = 0L, lambda_inc = 0.0) {
+    .Call('_registr_loss_h_gaussian_nonparametric_cpp', PACKAGE = 'registr', Y, Theta_h, mean_coefs, template_knots_full, beta_inner, t_min_curve, t_max_curve, inc_mode, lambda_inc)
 }
 
 #' Evaluate template quantities for MM registration.

@@ -2,7 +2,7 @@
 % Please edit documentation in R/registr_MM.R
 \name{registr_MM}
 \alias{registr_MM}
-\title{Register Binomial Curves by Majorization-Minimization}
+\title{Register Binomial or Gaussian Curves by Quadratic Updates}
 \usage{
 registr_MM(
   obj = NULL,
@@ -36,7 +36,7 @@ and selected covariates; required if \code{obj} is \code{NULL}.}
 
 \item{Kh}{Number of B-spline basis functions for inverse warping (at least 4).}
 
-\item{family}{Distribution family; only \code{"binomial"} is supported.}
+\item{family}{Distribution family: \code{"binomial"} or \code{"gaussian"}.}
 
 \item{nu}{Optional \eqn{(Kh-2) \times I} matrix of starting interior
 warping coefficients.}
@@ -64,18 +64,18 @@ covariate effects; a scalar or one value per additive covariate.}
 
 \item{mm_max_backtrack}{Maximum number of backtracking steps.}
 
-\item{mm_armijo_eps}{Required decrease in Bernoulli loss to accept a step.}
+\item{mm_armijo_eps}{Required decrease in the family-specific loss to accept a step.}
 
 \item{mm_shrink}{Multiplicative backtracking step-size factor.}
 }
 \value{
 A list containing \code{Y} with \code{index} replaced by
-registered time, \code{loss} (sum of subject Bernoulli losses),
+registered time, \code{loss} (sum of subject family-specific losses),
 and \code{nu} (matrix of interior warping coefficients).
 }
 \description{
 Estimates monotone subject-specific inverse warping functions using a
-quadratic majorization step and backtracking line search. Registration
+MM-type quadratic update and backtracking line search. Registration
 is serial and accepts warm-start coefficients.
 }
 \author{

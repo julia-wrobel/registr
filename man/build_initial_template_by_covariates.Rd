@@ -12,7 +12,8 @@ build_initial_template_by_covariates(
   M_spline_x = 5,
   additive_cols = NULL,
   linear_cols = NULL,
-  lambda_init = 0
+  lambda_init = 0,
+  family = "binomial"
 )
 }
 \arguments{
@@ -34,12 +35,14 @@ covariate effects; a scalar or one value per additive covariate.}
 \item{linear_cols}{Names of covariates modeled with linear effects.}
 
 \item{lambda_init}{Ridge penalty used to initialize the fixed effects.}
+
+\item{family}{Distribution family: \code{"binomial"} or \code{"gaussian"}.}
 }
 \value{
 A list with \code{knots} (interior time-spline knots) and
 \code{subject_coefs} (subject-specific template coefficients).
 }
 \description{
-Uses a binomial ridge fit to construct subject-specific fixed-effect
+Uses a family-specific ridge fit to construct subject-specific fixed-effect
 time-spline templates for MM or CO registration.
 }

@@ -8,10 +8,10 @@ em_iteration_structured_cpp(
   B_full,
   Y,
   zeta_in,
-  Q_by_id,
+  S,
   alpha_mat,
   psi_coefs,
-  BtYhalf,
+  r_mat,
   first0,
   last0,
   cores = 1L
@@ -24,13 +24,13 @@ em_iteration_structured_cpp(
 
 \item{zeta_in}{Current variational parameters.}
 
-\item{Q_by_id}{Subject-level fixed-effect design matrix.}
+\item{S}{Subject-level fixed-effect design matrix (I x R; row i is s_i^T).}
 
 \item{alpha_mat}{Current fixed-effect spline coefficient matrix.}
 
 \item{psi_coefs}{Current random-effect spline coefficient matrix.}
 
-\item{BtYhalf}{Precomputed subject-level response crossproducts.}
+\item{r_mat}{Precomputed subject-level response crossproducts.}
 
 \item{first0}{Zero-based first row index for each subject.}
 
