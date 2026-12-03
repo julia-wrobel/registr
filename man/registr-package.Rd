@@ -19,6 +19,7 @@ Authors:
   \item Alexander Bauer \email{alexander.bauer@stat.uni-muenchen.de}
   \item Erin McDonnell \email{eim2117@cumc.columbia.edu}
   \item Jeff Goldsmith \email{jeff.goldsmith@columbia.edu}
+  \item Linlin Wu \email{linlin.wu@emory.edu}
 }
 
 Other contributors:

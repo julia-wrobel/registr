@@ -25,9 +25,9 @@ bfpca_cov_argPreparation <- function(
   fml <- if (inherits(formula, "formula")) {
     formula
   } else {
-    stats::as.formula(formula)
+    as.formula(formula)
   }
-  terms_obj <- stats::terms(fml)
+  terms_obj <- terms(fml)
   response_var <- all.vars(fml)[1]
   N <- nrow(data)
   I <- nrow(rows)
@@ -43,6 +43,7 @@ bfpca_cov_argPreparation <- function(
       !setequal(term_labels, rhs_vars)) {
     stop("Use a simple formula, such as value ~ age + income + BMI.")
   }
+
   features <- prepare_subject_features(
     subject_df, rhs_vars, covariate_model,
     M_spline_x, additive_cols, linear_cols

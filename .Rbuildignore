@@ -9,3 +9,5 @@
 ^cran-comments\.md$
 ^README_files$
 ^\.github$
+^doc$
+^Meta$

@@ -77,17 +77,9 @@ generate_covariate <- function(
     X1 <- as.numeric(X1_raw)
   } else {
     if (continuous_dist == "uniform") {
-      X1_raw <- runif(
-        I,
-        min = continuous_range[1],
-        max = continuous_range[2]
-      )
+      X1_raw <- runif(I, min = continuous_range[1], max = continuous_range[2])
     } else {
-      X1_raw <- rnorm(
-        I,
-        mean = continuous_mean,
-        sd = continuous_sd
-      )
+      X1_raw <- rnorm(I, mean = continuous_mean, sd = continuous_sd)
     }
     if (standardize_continuous) {
       X1 <- as.numeric(scale(X1_raw))
@@ -119,11 +111,11 @@ make_random_effect_basis <- function(grid) {
   Phi
 }
 
-#' Simulate Unregistered Binary Curves with Covariate Effects
+#' Simulate Unregistered Curves with Covariate Effects
 #'
-#' Simulates binary functional responses with covariate-dependent mean curves,
-#' smooth functional random effects, and optional phase variation. The default
-#' random-effect eigenvalues correspond to the former "medium" setting.
+#' Simulates binomial or Gaussian functional responses with covariate-dependent
+#' mean curves, smooth functional random effects, and optional phase variation.
+#' The default random-effect eigenvalues correspond to the former "medium" setting.
 #'
 #' @param I Number of subjects.
 #' @param D Number of observations per subject.
@@ -131,6 +123,8 @@ make_random_effect_basis <- function(grid) {
 #' @param phase_variation Whether to simulate subject-specific warping functions.
 #' @param use_covariate Whether to include a covariate effect.
 #' @param covariate_type Either "binary" or "continuous".
+#' @param family Response family, either "binomial" or "gaussian".
+#' @param sigma2 Residual variance for Gaussian responses. Default is 0.25.
 #' @param binary_prob Success probability for a binary covariate.
 #' @param continuous_dist Either "uniform" or "normal".
 #' @param continuous_range Range for a uniform covariate.
@@ -144,7 +138,7 @@ make_random_effect_basis <- function(grid) {
 #' @return A long-format data frame containing id, index, value, the true
 #'   registered time t, the latent means (latent_mean and latent_reg),
 #'   random effects, covariates, and true random-effect scores. Attributes
-#'   include beta_true, covariate_type, re_eigenvalues, and xi_true.
+#'   include beta_true, covariate_type, lambda, and xi_true.
 #' @export
 #'
 #' @examples
@@ -170,7 +164,7 @@ simulate_covariate_unregistered_curves <- function(
     lambda = c(0.12, 0.06, 0.03),
     seed = NULL
 ) {
-  family = match.arg(family)
+  family <- match.arg(family)
   if (!is.null(seed)) set.seed(seed)
   covariate_type <- match.arg(covariate_type)
   continuous_dist <- match.arg(continuous_dist)
@@ -178,7 +172,6 @@ simulate_covariate_unregistered_curves <- function(
       any(!is.finite(lambda)) || any(lambda < 0)) {
     stop("lambda must be a numeric vector of three nonnegative eigenvalues.")
   }
-  re_eigenvalues <- lambda
   grid <- seq(0, 1, length.out = D)
   if (use_covariate) {
     cov_obj <- generate_covariate(
@@ -203,7 +196,7 @@ simulate_covariate_unregistered_curves <- function(
   # Rank-3 functional random effect scores: xi_ik ~ N(0, lambda_k).
   xi_mat <- if (add_functional_random_effect) {
     Z <- matrix(rnorm(I * 3), I, 3)
-    sweep(Z, 2, sqrt(re_eigenvalues), "*")
+    sweep(Z, 2, sqrt(lambda), "*")
   } else {
     matrix(0, I, 3)
   }
@@ -269,7 +262,7 @@ simulate_covariate_unregistered_curves <- function(
 
   attr(out, "beta_true") <- beta_true
   attr(out, "covariate_type") <- covariate_type
-  attr(out, "re_eigenvalues") <- re_eigenvalues
+  attr(out, "lambda") <- lambda
   attr(out, "xi_true") <- xi_mat
 
   out

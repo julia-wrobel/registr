@@ -85,7 +85,7 @@ logistic FoSR and Gaussian responses via Gaussian EM.
 }
 \examples{
 ### Binomial response: linear covariate
-Y <- simulate_covariate_unregistered_curves(I = 20, D = 100, seed = 2026)
+Y <- simulate_covariate_unregistered_curves(I = 100, D = 100, seed = 2026)
 reg_linear <- register_fosr(
   Y = Y, Kt = 8, Kh = 4, npc = 2, max_iterations = 3,
   family = "binomial", x_cols = "X1", fosr_formula = value ~ X1,
@@ -93,16 +93,16 @@ reg_linear <- register_fosr(
 )
 
 if (requireNamespace("ggplot2", quietly = TRUE)) {
-  ggplot2::ggplot(reg_linear$Y,
-                  ggplot2::aes(x = tstar, y = t_hat, group = id)) +
-    ggplot2::geom_line(alpha = 0.2) +
-    ggplot2::ggtitle("Estimated warping functions")
+  library(ggplot2)
+  ggplot(reg_linear$Y, aes(x = tstar, y = t_hat, group = id)) +
+    geom_line(alpha = 0.2) +
+    ggtitle("Estimated warping functions")
 }
 
 \donttest{
 ### Binomial response: additive covariate
 Y_add <- simulate_covariate_unregistered_curves(
-  I = 20, D = 100, covariate_type = "continuous", seed = 2026
+  I = 100, D = 100, covariate_type = "continuous", seed = 2026
 )
 reg_add <- register_fosr(
   Y = Y_add, Kt = 8, Kh = 4, npc = 2, max_iterations = 3,
@@ -112,7 +112,7 @@ reg_add <- register_fosr(
 )
 
 ### Binomial response: mixed linear and additive covariates
-Y_mix <- simulate_covariate_unregistered_curves(I = 20, D = 100, seed = 2026)
+Y_mix <- simulate_covariate_unregistered_curves(I = 100, D = 100, seed = 2026)
 set.seed(2027)
 X2 <- runif(length(unique(Y_mix$id)), -2, 2)
 Y_mix$X2 <- X2[match(Y_mix$id, unique(Y_mix$id))]

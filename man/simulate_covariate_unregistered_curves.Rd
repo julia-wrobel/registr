@@ -2,7 +2,7 @@
 % Please edit documentation in R/simulate_covariate_unregistered_curves.R
 \name{simulate_covariate_unregistered_curves}
 \alias{simulate_covariate_unregistered_curves}
-\title{Simulate Unregistered Binary Curves with Covariate Effects}
+\title{Simulate Unregistered Curves with Covariate Effects}
 \usage{
 simulate_covariate_unregistered_curves(
   I = 500,
@@ -35,6 +35,10 @@ simulate_covariate_unregistered_curves(
 
 \item{use_covariate}{Whether to include a covariate effect.}
 
+\item{family}{Response family, either "binomial" or "gaussian".}
+
+\item{sigma2}{Residual variance for Gaussian responses. Default is 0.25.}
+
 \item{covariate_type}{Either "binary" or "continuous".}
 
 \item{binary_prob}{Success probability for a binary covariate.}
@@ -58,12 +62,12 @@ effects. Defaults to c(0.12, 0.06, 0.03).}
 A long-format data frame containing id, index, value, the true
   registered time t, the latent means (latent_mean and latent_reg),
   random effects, covariates, and true random-effect scores. Attributes
-  include beta_true, covariate_type, re_eigenvalues, and xi_true.
+  include beta_true, covariate_type, lambda, and xi_true.
 }
 \description{
-Simulates binary functional responses with covariate-dependent mean curves,
-smooth functional random effects, and optional phase variation. The default
-random-effect eigenvalues correspond to the former "medium" setting.
+Simulates binomial or Gaussian functional responses with covariate-dependent
+mean curves, smooth functional random effects, and optional phase variation.
+The default random-effect eigenvalues correspond to the former "medium" setting.
 }
 \examples{
 Y <- simulate_covariate_unregistered_curves(I = 20, D = 100, seed = 2025)
